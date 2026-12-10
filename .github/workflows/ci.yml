@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Bauen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: App und Einzeldatei bauen
+        run: npm run build:standalone
+      - name: OffPdf.html hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: OffPdf
+          path: dist/standalone/OffPdf.html
+          if-no-files-found: error
+      - name: Build für die Tests hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 3
+
+  e2e:
+    name: Test ${{ matrix.project }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: chrome
+            browser: chromium
+          - project: edge
+            browser: msedge
+          - project: firefox
+            browser: firefox
+          - project: safari
+            browser: webkit
+          - project: tablet
+            browser: webkit
+          - project: handy
+            browser: chromium
+          - project: standalone-chrome
+            browser: chromium
+          - project: standalone-firefox
+            browser: firefox
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Browser installieren
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Tests
+        run: npx playwright test --project=${{ matrix.project }}
+      - name: Bericht hochladen
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bericht-${{ matrix.project }}
+          path: playwright-report/
+          retention-days: 7
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: e2e
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: OffPdf
+      - name: Release mit OffPdf.html anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" OffPdf.html --repo "${{ github.repository }}" --title "OffPdf ${{ github.ref_name }}" --generate-notes
