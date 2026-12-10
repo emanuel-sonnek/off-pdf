@@ -1,0 +1,26 @@
+<header class="topbar">
+  <a routerLink="/" class="logo"><span class="logo-mark">Off</span>Pdf</a>
+  <span class="offline-note"><app-icon name="shield" [size]="16" /> Läuft lokal, kein Upload</span>
+</header>
+
+<main class="container">
+  <router-outlet />
+</main>
+
+<footer class="footer muted small">OffPdf · Alle Verarbeitung passiert in deinem Browser.</footer>
+
+@if (ui.busy(); as label) {
+  <div class="busy" role="status" aria-live="polite"><div class="busy-card"><span class="spinner"></span>{{ label }}</div></div>
+}
+
+<div class="toasts" aria-live="polite">
+  @for (t of ui.toasts(); track t.id) {
+    <div class="toast" [class]="'toast ' + t.kind">
+      <span>{{ t.text }}</span>
+      @if (t.action; as a) {
+        <button class="link" (click)="a.run(); ui.dismiss(t.id)">{{ a.label }}</button>
+      }
+      <button class="icon-btn small" (click)="ui.dismiss(t.id)" aria-label="Schließen"><app-icon name="x" [size]="14" /></button>
+    </div>
+  }
+</div>
